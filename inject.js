@@ -14,7 +14,9 @@
   const familyPrefix = /^Tahajji(?:Urdu)?, /;
   const fragments = new WeakMap();
   const prefixes = {urdu: 'TahajjiUrdu, ', mixed: 'Tahajji, '};
-  const defaults = {active: true, font: 'mehr_nastaliq_web', fontScale: 100, lineScale: 100};
+  // A third-party frame follows the website the user sees in the address bar.
+  const ancestors = location.ancestorOrigins;
+  const site = TahajjiSettings.hostname(ancestors.length ? ancestors[ancestors.length - 1] : location.origin);
   const sheet = new CSSStyleSheet();
   let settings;
   let faces = [];
@@ -486,6 +488,8 @@
     settings = next;
     if (!settings.active) {
       if (previous && !previous.active) return;
+      // A fresh excluded page needs no text scan, fonts or mutation observer.
+      if (!previous && !settings.allowed && !document.querySelector(residue)) return;
       observer.disconnect();
       document.removeEventListener('input', onInput, true);
       replaceFonts([]);
@@ -507,16 +511,11 @@
     }
   }
 
-  chrome.storage.sync.get(defaults, configure);
-  window.addEventListener('pageshow', event => {
-    if (event.persisted && chrome.runtime?.id) chrome.storage.sync.get(defaults, configure);
+  const refresh = TahajjiSettings.watch(next => {
+    const allowed = TahajjiSettings.allows(next, site);
+    configure({...next, allowed, active: next.active && allowed});
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'sync' || !settings) return;
-    const next = {...settings};
-    for (const key of Object.keys(next)) {
-      if (changes[key]) next[key] = changes[key].newValue ?? defaults[key];
-    }
-    configure(next);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && chrome.runtime?.id) refresh();
   });
 })();

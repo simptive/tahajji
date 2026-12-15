@@ -21,7 +21,27 @@ Urdu Reader is an open-source browser extension designed to enhance the reading 
 
 5. **Line Height Control:** The extension also allows users to control the line height, further improving the legibility of Urdu text on webpages.
 
-6. **Saves your settings:** Font selection, size and line-height settings don't need to re-configure everytime.
+6. **Saved preferences** — Tahajji remembers your font, size, line height and website choices.
+
+## Settings
+
+Open **Settings** from the popup or right-click the Tahajji icon and choose **Options**. Changes save automatically and apply to open tabs.
+
+### Font preferences
+
+By default, Tahajji uses Chrome Sync for the font, font size and line height. To use different settings on Linux and Windows, turn off **Sync font settings across devices** on one device. It keeps a local copy of your current choices. Turning sync back on restores your shared choices and asks for confirmation if they differ. Cross-device syncing requires Chrome Sync to be enabled in your browser.
+
+The main **Enabled** switch in the popup still uses Chrome Sync and takes priority over all website rules.
+
+### Website preferences
+
+Choose **All websites** (the default), **Only selected websites**, or **All websites except selected websites**. The last two modes keep separate lists on this device. An empty allowed list pauses Tahajji everywhere. An empty excluded list allows it everywhere.
+
+Enter a domain or paste a web address. For example, `https://www.bbc.com/urdu` saves `bbc.com` and includes its subdomains. To limit a rule to a smaller part of a site, enter a subdomain such as `ur.wikipedia.org`. Paths and ports are ignored.
+
+Use **Enable on this site** in the popup to change the current website's rule. Switching a site off in **All websites** mode activates the exclusion list. Embedded frames follow the top-level website. These preferences control where Tahajji formats text and leave Chrome's site access permissions unchanged.
+
+**Reset to defaults** clears both lists, selects all websites and turns font sync back on. It preserves your shared font choices and the main switch.
 
 ## How it works
 
@@ -48,7 +68,7 @@ Disabling Tahajji removes its font faces, spacing, alignment, and temporary span
 * Line height applies to the whole line, including mixed-language lines.
 * Mixed-language form fields and editable text keep the page's space widths so that typing and text selection work normally.
 * Text inside images, canvas drawings, and closed shadow roots is outside the document scan.
-* Only global settings, it can't save different setting for each website.
+* All enabled websites on a device use the same font, size and line height.
 
 ## Setting up the project:
 
@@ -56,7 +76,7 @@ Clone the repository, open `chrome://extensions`, enable Developer mode, click *
 
 ## Testing
 
-Run `node tests/reading.mjs` from the project directory with Node.js and a recent Chrome installation. Set the `CHROME` environment variable if the executable is not named `google-chrome`. The test uses a temporary profile and a local page to check the fonts Chrome actually renders, live edits, scaling, and disabling and re-enabling the extension. It also verifies font loading when a local service worker rejects font requests.
+Run `node tests/reading.mjs` from the project directory with Node.js and a recent Chrome installation. Set the `CHROME` environment variable if the executable is not named `google-chrome`. The test uses a temporary profile and local pages to check rendered fonts, live edits, scaling, toggles and font loading when a service worker rejects requests. It also exercises the Options page, local and synced storage, and website rules across tabs and embedded frames.
 
 ## License:
 

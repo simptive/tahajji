@@ -23,6 +23,14 @@ const server = createServer((request, response) => {
     return;
   }
   response.writeHead(200, {'Content-Type': 'text/html;charset=utf-8'});
+  if (request.url === '/frame') {
+    response.end(`<!doctype html><p>صبح</p><script>
+      const report = () => parent.postMessage(document.querySelector('p').hasAttribute('data-tahajji'), '*');
+      new MutationObserver(report).observe(document.querySelector('p'), {attributes: true});
+      report();
+    </script>`);
+    return;
+  }
   if (request.url === '/restored') {
     response.end(`<!doctype html><div id="saved">${restoredMarkup}</div>`);
     return;
@@ -125,8 +133,8 @@ function send(method, params = {}, sessionId) {
   });
 }
 
-async function openPage(url) {
-  const {targetId} = await send('Target.createTarget', {url});
+async function openPage(url, background = false) {
+  const {targetId} = await send('Target.createTarget', {url, background});
   const {sessionId} = await send('Target.attachToTarget', {targetId, flatten: true});
   const command = (method, params) => send(method, params, sessionId);
   const run = async expression => {
@@ -420,6 +428,153 @@ try {
   await ready();
   assert.ok(await run(clean));
   console.log(`Passed RTL, headings, lists, mixed text, ${choices.length} fonts, scaling, edits, frames, toggles, restored pages and font fallback.`);
+
+  // Existing preferences should survive switching to local settings and back.
+  const options = await openPage('chrome-extension://' + id + '/options.html');
+  await options.waitFor('!document.querySelector("#syncFonts").disabled');
+  const saved = () => options.waitFor('document.querySelector("#status").textContent === "Changes saved"');
+  const chooseMode = async mode => {
+    await options.run(`document.querySelector('input[value="${mode}"]').click()`);
+    await saved();
+  };
+  const add = value => options.run(`document.querySelector('#website').value = ${JSON.stringify(value)};
+    document.querySelector('#addSite').requestSubmit()`);
+  const list = () => options.run('[...document.querySelectorAll("#sites li")].map(li => li.firstChild.data)');
+  const state = (area, key) => options.run(`chrome.storage.${area}.get('${key}').then(s => s.${key})`);
+  assert.ok(await options.run('syncFonts.checked && document.querySelector("input[value=all]").checked'));
+  assert.equal(await options.run('TahajjiSettings.hostname("https://www.BBC.com:8443/urdu?q=1")'), 'bbc.com');
+  for (const invalid of ['chrome://settings', 'https://me@example.org', 'a..example.org', '*.bbc.com']) {
+    assert.equal(await options.run(`TahajjiSettings.hostname(${JSON.stringify(invalid)})`), '');
+  }
+  assert.ok(await options.run('TahajjiSettings.matches("news.bbc.com", "bbc.com")'));
+  assert.ok(await options.run('!TahajjiSettings.matches("fakebbc.com", "bbc.com")'));
+  await options.run('syncFonts.click()');
+  await saved();
+  assert.equal(await state('local', 'syncFonts'), false);
+  for (const key of ['font', 'fontScale', 'lineScale']) {
+    assert.equal(await state('local', key), await state('sync', key));
+  }
+  await popup.run('switchActive.click()');
+  await waitFor('mixed.hasAttribute("data-tahajji")');
+  await popup.run('document.querySelector("#fs-decrease").click()');
+  await options.waitFor('chrome.storage.local.get("fontScale").then(s => s.fontScale === 145)');
+  await popup.run('document.querySelector("#lh-decrease").click()');
+  await waitFor('getComputedStyle(mixed).lineHeight === "37.5px"');
+  await popup.run('document.querySelector("input[value=rouqa]").click()');
+  await options.waitFor('chrome.storage.local.get("font").then(s => s.font === "rouqa")');
+  assert.equal(await state('sync', 'font'), 'jameel-noori-nastaleeq');
+  assert.equal(await state('sync', 'fontScale'), 150);
+  assert.equal(await state('sync', 'lineScale'), 130);
+  await options.run('window.beforeRefresh = true');
+  await options.command('Page.reload');
+  await options.waitFor('!window.beforeRefresh && document.readyState === "complete" && !syncFonts.disabled && !syncFonts.checked');
+  await popup.run('chrome.storage.sync.set({fontScale: 95, lineScale: 110})');
+  await options.run('window.confirm = () => false; syncFonts.click()');
+  await options.waitFor('document.querySelector("#status").textContent === "Changes cancelled"');
+  assert.equal(await state('local', 'syncFonts'), false);
+  assert.equal(await run('getComputedStyle(mixed).lineHeight'), '37.5px');
+  await options.run('window.confirm = () => true; syncFonts.click()');
+  await saved();
+  await waitFor('getComputedStyle(mixed).lineHeight === "33px"');
+  await popup.waitFor('document.querySelector("#fs-number").value === "95%"');
+
+  // A background popup tab lets chrome.tabs.query see the test page as the active site.
+  await command('Page.bringToFront');
+  const quick = await openPage('chrome-extension://' + id + '/popup.html', true);
+  await quick.waitFor('!switchSite.disabled && switchSite.checked && siteName.textContent === "127.0.0.1"');
+  // Chrome can offer less than the 600px maximum. Exercise a compact
+  // viewport and a long hostname after the preview fonts have loaded.
+  await quick.command('Emulation.setDeviceMetricsOverride', {
+    width: 280, height: 480, deviceScaleFactor: 1, mobile: false
+  });
+  await quick.run('document.fonts.ready.then(() => true)');
+  assert.ok(await quick.run(`(() => {
+    const headerIcon = document.querySelector('header img');
+    const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+    const size = bounds('#fs-number');
+    const height = bounds('#lh-number');
+    return headerIcon.naturalWidth === 128 && size.top === height.top && size.right < height.left &&
+      bounds('label[for="fs-number"]').bottom <= size.top &&
+      bounds('label[for="lh-number"]').bottom <= height.top &&
+      [...document.querySelectorAll('.radio input')].every(radio =>
+        radio.getBoundingClientRect().left > radio.parentElement.querySelector('span').getBoundingClientRect().right);
+  })()`), 'Popup control positions');
+  assert.ok(await quick.run(`(() => {
+    const original = siteName.textContent;
+    siteName.textContent = 'a-very-long-hostname.with-multiple-subdomains.example.com';
+    const root = document.documentElement;
+    const fits = root.scrollHeight <= root.clientHeight && root.scrollWidth <= root.clientWidth;
+    siteName.textContent = original;
+    return fits;
+  })()`), 'Popup should fit without scrolling');
+  await run(`window.embedded = document.createElement('iframe');
+    addEventListener('message', e => {
+      if (e.source === embedded.contentWindow) window.embeddedActive = e.data;
+    });
+    embedded.src = 'http://localhost:' + location.port + '/frame';
+    document.body.append(embedded)`);
+  await waitFor('window.embeddedActive === true');
+  await quick.run('switchSite.click()');
+  await waitFor(clean);
+  await waitFor('window.embeddedActive === false');
+  await restored.waitFor(clean);
+  await waitFor('!frames[0].document.querySelector("[data-tahajji]")');
+  await options.waitFor('document.querySelector("input[value=block]").checked && sites.children.length === 1');
+  assert.deepEqual(await list(), ['127.0.0.1']);
+  const otherSite = await openPage('http://localhost:' + server.address().port + '/');
+  await otherSite.waitFor('mixed.hasAttribute("data-tahajji")');
+  const excluded = await openPage('http://127.0.0.1:' + server.address().port + '/excluded');
+  await excluded.run('dynamic.textContent = "اردو"');
+  await quick.run('document.querySelector("#lh-increase").click()');
+  await popup.waitFor('document.querySelector("#lh-number").value === "115%"');
+  assert.ok(await excluded.run(clean));
+  await quick.run('switchSite.click()');
+  await waitFor('mixed.hasAttribute("data-tahajji") && !!frames[0].document.querySelector("[data-tahajji]")');
+  await excluded.waitFor('dynamic.hasAttribute("data-tahajji")');
+  await options.waitFor('sites.children.length === 0');
+
+  await add('not a domain');
+  assert.ok(await options.run('!!document.querySelector("#error").textContent'));
+  await add('https://www.BBC.com/urdu');
+  await saved();
+  assert.deepEqual(await list(), ['bbc.com']);
+  await add('news.bbc.com');
+  assert.ok(await options.run('document.querySelector("#error").textContent.includes("bbc.com")'));
+  await chooseMode('allow');
+  await waitFor(clean);
+  await otherSite.waitFor(clean);
+  assert.deepEqual(await list(), []);
+  await quick.waitFor('!switchSite.checked');
+  await quick.run('switchSite.click()');
+  await waitFor('mixed.hasAttribute("data-tahajji")');
+  await waitFor('window.embeddedActive === true');
+  assert.ok(await otherSite.run(clean));
+  await options.waitFor('sites.children.length === 1');
+  assert.deepEqual(await list(), ['127.0.0.1']);
+  assert.deepEqual(await state('local', 'blockSites'), ['bbc.com']);
+  assert.equal(await state('sync', 'allowSites'), undefined);
+  await options.run('sites.querySelector("button").click()');
+  await saved();
+  await waitFor(clean);
+  await add('http://127.0.0.1:1234/a');
+  await saved();
+  await waitFor('mixed.hasAttribute("data-tahajji")');
+  await chooseMode('block');
+  await otherSite.waitFor('mixed.hasAttribute("data-tahajji")');
+  assert.deepEqual(await list(), ['bbc.com']);
+  await options.run('document.querySelector("#reset").click()');
+  await saved();
+  assert.equal(await state('local', 'siteMode'), 'all');
+  assert.deepEqual(await state('local', 'allowSites'), []);
+  assert.deepEqual(await state('local', 'blockSites'), []);
+  assert.equal(await state('sync', 'fontScale'), 95);
+  await quick.run('switchActive.click()');
+  await quick.waitFor('switchSite.disabled');
+  await waitFor(clean);
+  await quick.run('switchActive.click()');
+  await quick.waitFor('!switchSite.disabled && switchSite.checked');
+  await waitFor('mixed.hasAttribute("data-tahajji")');
+  console.log('Passed options, font sync, website rules, popup controls, open tabs and frames.');
 } finally {
   server.close();
   await send('Browser.close');

@@ -1,0 +1,53 @@
+body { background: var(--surface); }
+main { width: min(640px, 100% - 32px); margin: clamp(24px, 5vh, 64px) auto; }
+header, h2, fieldset label, .entry, li, footer { display: flex; align-items: center; }
+header { gap: 15px; margin-bottom: 28px; }
+h1, h2 { font-weight: 600; }
+h1 { font-size: 26px; margin: 0; letter-spacing: -.6px; }
+section {
+  background: var(--paper);
+  padding: 24px clamp(18px, 4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 2px 5px #13264305;
+  margin-bottom: 18px;
+}
+h2 { margin: 0 0 18px; font-size: 18px; gap: 10px; }
+svg {
+  width: 22px;
+  stroke: var(--accent);
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+p, #status { font-size: 14px; color: var(--muted); margin: 6px 0 0; }
+#syncHelp { max-width: 490px; }
+.toggle, legend, #listTitle { font-weight: 500; }
+fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
+legend { padding: 0; margin-bottom: 6px; }
+fieldset label { gap: 12px; padding: 8px 0; }
+input[type="radio"] { margin: 0; width: 18px; height: 18px; flex: none; }
+#editor, .note { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 18px; }
+.entry { margin: 9px 0; gap: 10px; }
+#website {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 9px 12px;
+}
+#website::placeholder { color: var(--muted); }
+#website[aria-invalid="true"] { border-color: var(--error); }
+#error { color: var(--error); }
+.entry button { padding: 10px 22px; background: var(--accent); color: var(--paper); font-weight: 600; }
+.entry button:hover { filter: brightness(.9); }
+ul { padding: 0; margin: 12px 0 0; }
+li { padding: 6px 0; gap: 10px; justify-content: space-between; overflow-wrap: anywhere; }
+li + li { border-top: 1px solid var(--line); }
+li button { font-size: 21px; color: var(--muted); width: 34px; flex: none; }
+li button:hover { color: var(--error); }
+footer { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+#reset { padding: 8px 12px; color: var(--accent); font-weight: 500; }
+#status { margin: 0 8px; }

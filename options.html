@@ -1,19 +1,70 @@
-<!DOCTYPE html>
-<html>
-  <head>
-    <style>
-      #main{
-        font-size: 24px;
-        color: #666666;
-        text-align: center;
-        margin-top: 60px;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="main">
-      Nothing to configure yet.
-    </div>
-  </body>
-  <script src="options.js"></script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tahajji settings</title>
+  <link rel="icon" href="images/48.png">
+  <link rel="stylesheet" href="css/switch.css">
+  <link rel="stylesheet" href="css/options.css">
+  <script defer src="settings.js"></script>
+  <script defer src="options.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="images/128.png" width="46" height="46" alt="">
+      <h1>Tahajji settings</h1>
+    </header>
+
+    <section aria-labelledby="fonts">
+      <h2 id="fonts">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 7V4h14v3M10 4v16M7 20h6M14 13v-2h8v2M18 11v9m-2 0h4"/>
+        </svg>
+        Font preferences
+      </h2>
+      <label class="toggle">
+        Sync font settings across devices
+        <input type="checkbox" role="switch" id="syncFonts" aria-describedby="syncHelp" disabled>
+      </label>
+      <p id="syncHelp">Share your font, size and line height through Chrome Sync. Turn this off to use different settings on this device.</p>
+    </section>
+
+    <section aria-labelledby="websites">
+      <h2 id="websites">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M3 12h18"/>
+        </svg>
+        Website preferences
+      </h2>
+      <fieldset id="modes" disabled>
+        <legend>Run Tahajji on</legend>
+        <label><input type="radio" name="siteMode" value="all">All websites</label>
+        <label><input type="radio" name="siteMode" value="allow">Only selected websites</label>
+        <label><input type="radio" name="siteMode" value="block">All websites except selected websites</label>
+      </fieldset>
+      <div id="editor" hidden>
+        <form id="addSite">
+          <label for="website" id="listTitle">Websites</label>
+          <div class="entry">
+            <input type="text" id="website" placeholder="Domain or URL" autocomplete="off"
+                   spellcheck="false" aria-describedby="domainHelp error" required>
+            <button type="submit">Add</button>
+          </div>
+          <p id="error" role="alert"></p>
+          <p id="domainHelp">Each domain includes its subdomains. Paths and ports are ignored.</p>
+        </form>
+        <ul id="sites"></ul>
+        <p id="empty"></p>
+      </div>
+      <p class="note">Website preferences are saved only on this device.</p>
+    </section>
+
+    <footer>
+      <button id="reset" type="button" disabled>Reset to defaults</button>
+      <span id="status" role="status">Changes save automatically</span>
+    </footer>
+  </main>
+</body>
 </html>

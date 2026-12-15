@@ -1,51 +1,49 @@
-div.font-size, div.line-height {
-  text-align: right;
+body { width: 280px; background: var(--paper); font-size: 14px; }
+header { display: flex; align-items: center; padding: 7px 8px 7px 14px; gap: 8px; font-size: 16px; }
+#settings { margin-left: auto; color: var(--accent); font-size: 14px; padding: 4px 8px; }
+section { border-top: 1px solid var(--line); padding: 6px 14px; }
+.toggle + .toggle { margin-top: 5px; }
+.toggle span { min-width: 0; }
+#siteName {
+  display: block;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.value-button {
-  display: inline-block;
-  border: 1px solid #ddd;
-  margin: 0px;
-  width: 24px;
-  height: 24px;
+.adjustments { display: grid; grid-template-columns: 1fr 1fr; padding: 6px 0 8px; }
+.adjust {
+  display: grid;
+  grid-template-columns: 30px 52px 30px;
+  justify-content: center;
+  align-items: center;
   text-align: center;
-  vertical-align: bottom;
-  padding: 4px 0;
-  background: #eee;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  -khtml-user-select: none;
-  -moz-user-select: none;
-  -ms-user-select: none;
-  user-select: none;
+  row-gap: 4px;
 }
+.adjust + .adjust { border-left: 1px solid var(--line); }
+.adjust label { grid-column: 1 / -1; font-size: 13px; line-height: 20px; font-weight: 500; cursor: default; }
+.adjust button { color: var(--accent); font-size: 18px; line-height: 24px; background: var(--surface); }
+.adjust button:hover { background: var(--tint); }
+output { font-variant-numeric: tabular-nums; }
 
-.value-button:hover {
-  cursor: pointer;
+section[lang="ur"] { padding: 6px 8px; }
+.radio label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 9px;
+  min-height: 28px;
+  font-size: 17px;
+  border-radius: 7px;
 }
-
-.value-button.minus {
-  margin-right: -4px;
-  border-radius: 8px 0 0 8px;
-}
-
-.value-button.plus {
-  margin-left: -4px;
-  border-radius: 0 8px 8px 0;
-}
-
-#fs-number, #lh-number {
-  text-align: center;
-  border: none;
-  border-top: 1px solid #ddd;
-  border-bottom: 1px solid #ddd;
-  margin: 0px;
-  width: 40px;
-  height: 24px;
-}
-
-input[type=number]::-webkit-inner-spin-button,
-input[type=number]::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-}
+/* These faces sit above the center of their line box. Keep the radio centered. */
+.urtext-font-mehr_nastaliq_web span { transform: translateY(5px); }
+.urtext-font-jameel-noori-nastaleeq span,
+.urtext-font-jameel-noori-kasheeda span { transform: translateY(3px); }
+.radio label:hover { background: var(--surface); }
+.radio label:has(:checked) { background: var(--tint); color: var(--accent); }
+.radio input { width: 16px; height: 16px; margin: 0; }
+#error { color: var(--error); margin: 0 14px; }
