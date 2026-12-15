@@ -3,6 +3,8 @@
   window.tahajjiLoaded = true;
 
   const arabic = /\p{Script_Extensions=Arabic}/u;
+  // Positional letter forms and lam-alef ligatures, excluding decorative symbols.
+  const presentationForms = /[\uFB50-\uFBB1\uFBD3-\uFBFF\uFE80-\uFEFC]+/g;
   const letter = /\p{L}/u;
   const otherLetter = /(?!\p{Script_Extensions=Arabic})\p{L}/u;
   const word = String.raw`[\p{Script_Extensions=Arabic}\u200C\u200D]`;
@@ -13,6 +15,7 @@
   const originalMarker = 'data-tahajji-original';
   const familyPrefix = /^Tahajji(?:Urdu)?, /;
   const fragments = new WeakMap();
+  const normalizedText = new WeakMap();
   const prefixes = {urdu: 'TahajjiUrdu, ', mixed: 'Tahajji, '};
   // A third-party frame follows the website the user sees in the address bar.
   const ancestors = location.ancestorOrigins;
@@ -42,8 +45,7 @@
   }
 
   async function selectFont() {
-    const name = settings.font.replaceAll('-', '_');
-    const file = name + (name === 'mehr_nastaliq_web' ? '.ttf' : '.woff2');
+    const file = settings.font.replaceAll('-', '_') + '.woff2';
     const url = chrome.runtime.getURL('fonts/' + file);
     const requested = makeFaces(`url("${url}")`);
     replaceFonts(requested);
@@ -240,36 +242,54 @@
     return false;
   }
 
-  // A Unicode range can't distinguish an English space from an Urdu space.
-  // Isolate only multi-word Urdu runs, keeping the boundary spaces on the page.
-  function wrapPhrases(element) {
+  function formatText(element, {normalize, wrap}) {
     for (let node = element.firstChild; node; node = node.nextSibling) {
       if (node.nodeType !== Node.TEXT_NODE) continue;
-      const text = node.data;
-      const parts = [];
-      let end = 0;
-      for (const match of text.matchAll(phrase)) {
-        const before = text.slice(end, match.index);
-        if (!parts.length) node.data = before;
-        else parts.push(document.createTextNode(before));
-        const span = document.createElement('span');
-        span.setAttribute(phraseMarker, '');
-        span.style.setProperty('font-family', element.style.fontFamily.replace(/^Tahajji, /, prefixes.urdu), 'important');
-        span.textContent = match[0];
-        parts.push(span);
-        end = match.index + match[0].length;
-      }
-      if (!parts.length) continue;
-      if (end < text.length) parts.push(document.createTextNode(text.slice(end)));
-      fragments.set(node, {head: node.data, parts});
-      node.after(...parts);
-      node = parts.at(-1);
+      // Normalize only the matched runs. Whole-string NFKC also changes unrelated
+      // characters such as nonbreaking spaces, superscripts and Latin ligatures.
+      const original = node.data;
+      const text = normalize ? original.replace(presentationForms, run => run.normalize('NFKC')) : original;
+      if (text !== original) normalizedText.set(node, {original, text});
+      const last = wrap && wrapPhrases(element, node, text);
+      if (last) node = last;
+      else if (text !== original) node.data = text;
     }
   }
 
+  // Isolate multi-word Urdu runs, keeping boundary spaces on the page.
+  // Return the last inserted node so the scan can skip the new fragments.
+  function wrapPhrases(element, node, text) {
+    const parts = [];
+    let end = 0;
+    for (const match of text.matchAll(phrase)) {
+      const before = text.slice(end, match.index);
+      if (!parts.length) node.data = before;
+      else parts.push(document.createTextNode(before));
+      const span = document.createElement('span');
+      span.setAttribute(phraseMarker, '');
+      span.style.setProperty('font-family', element.style.fontFamily.replace(/^Tahajji, /, prefixes.urdu), 'important');
+      span.textContent = match[0];
+      parts.push(span);
+      end = match.index + match[0].length;
+    }
+    if (!parts.length) return;
+    if (end < text.length) parts.push(document.createTextNode(text.slice(end)));
+    fragments.set(node, {head: node.data, parts});
+    node.after(...parts);
+    return parts.at(-1);
+  }
+
   function restoreText(node, removedFrom) {
+    // Compare the whole text after rejoining any wrapped phrases. Keep site edits.
     const group = fragments.get(node);
-    if (!group) return;
+    if (group) unwrapPhrases(node, group, removedFrom);
+    const saved = normalizedText.get(node);
+    if (!saved) return;
+    normalizedText.delete(node);
+    if (node.data === saved.text) node.data = saved.original;
+  }
+
+  function unwrapPhrases(node, group, removedFrom) {
     fragments.delete(node);
     // A page may have overwritten the original node or rearranged its siblings.
     let next = removedFrom ? group.parts[0] : node.nextSibling;
@@ -307,11 +327,13 @@
     const mode = element.childElementCount || otherLetter.test(text) ? 'mixed' : 'urdu';
     if (!element.style) return;
     const styled = previous !== null && element.style.fontFamily.startsWith(prefixes[previous]);
-    const wrap = mode === 'mixed' && text.search(phrase) !== -1 &&
-      element instanceof HTMLElement && !isField(element) && !element.isContentEditable &&
+    const wrap = mode === 'mixed' && text.search(phrase) !== -1;
+    const normalize = text.search(presentationForms) !== -1;
+    const format = (wrap || normalize) && element instanceof HTMLElement &&
+      !isField(element) && !element.isContentEditable &&
       !element.closest('select, option, [role="textbox"]');
-    if (styled && previous === mode && !wrap) return;
-    const change = {mode, wrap};
+    if (styled && previous === mode && !format) return;
+    const change = {mode, format, wrap, normalize};
     if (!styled) {
       const style = getComputedStyle(element);
       // A newly inserted child may already inherit our face.
@@ -368,7 +390,7 @@
         element.style.setProperty('font-family', prefixes[change.mode] + family, 'important');
       }
       element.setAttribute(marker, change.mode);
-      if (change.wrap) wrapPhrases(element);
+      if (change.format) formatText(element, change);
     }
   }
 
@@ -436,9 +458,11 @@
       if (record.type === 'characterData') {
         const group = fragments.get(record.target);
         if (group && group.head !== record.target.data) restoreText(record.target);
+        const saved = normalizedText.get(record.target);
+        if (!group && saved && saved.text !== record.target.data) normalizedText.delete(record.target);
       }
       for (const node of record.removedNodes) {
-        if (fragments.has(node)) restoreText(node, record.target);
+        if (fragments.has(node) || normalizedText.has(node)) restoreText(node, record.target);
       }
       const target = record.type === 'characterData' ? record.target.parentElement : record.target;
       if (!target?.isConnected) continue;

@@ -31,6 +31,12 @@ globalThis.TahajjiSettings ??= (() => {
     return list.some(domain => matches(host, domain)) === (settings.siteMode === 'allow');
   }
 
+  // Older devices can still sync the names of the retired fonts.
+  function resolveFont(font) {
+    return ['jameel-noori-nastaleeq', 'sameer-nastaleeq', 'noto-nastaliq-variable'].includes(font)
+      ? 'jameel-noori-kasheeda' : font;
+  }
+
   // Keep the existing sync keys. Defaults are read, never written over a
   // user's synced preferences when installing on a second device.
   function watch(render) {
@@ -40,7 +46,9 @@ globalThis.TahajjiSettings ??= (() => {
 
     function publish() {
       const {sync, local} = snapshot;
-      render({...local, ...(local.syncFonts ? sync : {active: sync.active})});
+      const settings = {...local, ...(local.syncFonts ? sync : {active: sync.active})};
+      settings.font = resolveFont(settings.font);
+      render(settings);
     }
 
     async function refresh() {
@@ -77,8 +85,10 @@ globalThis.TahajjiSettings ??= (() => {
 
   async function setSync(enabled) {
     const shared = await chrome.storage.sync.get(fonts);
+    shared.font = resolveFont(shared.font);
     if (!enabled) return chrome.storage.local.set({...shared, syncFonts: false});
     const local = await chrome.storage.local.get(fonts);
+    local.font = resolveFont(local.font);
     if (Object.keys(fonts).some(key => shared[key] !== local[key]) &&
         !confirm('Use your synced font, size and line height on this device? Your local choices will be replaced.')) {
       return false;

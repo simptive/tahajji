@@ -47,6 +47,8 @@ Use **Enable on this site** in the popup to change the current website's rule. S
 
 Tahajji uses the Unicode Arabic script extensions property to find matching text. Chrome uses the selected font for Arabic-script characters and falls back to the page's fonts for other scripts and missing glyphs.
 
+Some older pages store Urdu letters in their pre-shaped forms. Tahajji converts those letters and lam-alef ligatures to standard Unicode so the selected font can shape them. It skips editable text and form fields. While Tahajji is active, copying and searching use the converted text. Switching it off restores the original characters in unchanged text nodes.
+
 If a site's service worker blocks a font request, Tahajji retries once by reading the bundled font file directly. Changing the font or size, or switching Tahajji off, cancels any pending retry.
 
 Urdu words use the selected font's natural spacing. When a multi-word Urdu phrase shares an HTML element with other content, Tahajji wraps just the phrase in a temporary span. Spaces between English words and at language boundaries keep their original widths. Switching Tahajji off removes these spans.

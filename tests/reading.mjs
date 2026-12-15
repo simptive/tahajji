@@ -54,6 +54,13 @@ const server = createServer((request, response) => {
     <div><h3 id="blockTitle">اردو</h3><br></div>
     <div><h3 class="title" id="englishTitle">English اردو</h3><br></div>
     <p id="mixed">Hello شک</p><p id="english">Hello</p>
+    <p id="legacy">ﻣﻌﺎﺷﺮﮦ</p>
+    <p id="legacyMixed">A² ﬁ&nbsp;ﻣﻌﺎﺷﺮﮦ ﮐﯽ <a href="#legacy">ﺯﻧﺪﮔﯽ</a> ﻻ</p>
+    <div id="legacyFields">
+      <input value="ﻣﻌﺎﺷﺮﮦ"><textarea>ﻣﻌﺎﺷﺮﮦ</textarea>
+      <span contenteditable><b>ﻣﻌﺎﺷﺮﮦ</b></span><span role="textbox">ﻣﻌﺎﺷﺮﮦ</span>
+      <select><option>ﻣﻌﺎﺷﺮﮦ</option></select>
+    </div>
     <p id="pure">شَک</p><p id="other">Ciao नमस्ते שלום</p>
     <p id="native" dir="rtl" style="font-family: serif; color: green">اردو</p>
     <p id="words">یہ ایک مثال ہے</p><p id="nonbreaking">شک&nbsp;ہے</p>
@@ -171,6 +178,10 @@ try {
   const ready = () => run('document.body.offsetHeight; document.fonts.ready.then(() => true)');
   await waitFor('mixed.hasAttribute("data-tahajji")');
   await ready();
+  assert.equal(await run('legacy.textContent'), 'معاشرہ');
+  assert.equal(await run('legacyMixed.textContent'), 'A² ﬁ\u00a0معاشرہ کی زندگی لا');
+  assert.equal(await run('legacyMixed.querySelector("[data-tahajji-phrase]").textContent'), 'معاشرہ کی');
+  assert.ok(await run('[...legacyFields.children].every(el => (el.value ?? el.textContent) === "ﻣﻌﺎﺷﺮﮦ")'));
   const [english] = await fonts('#english');
   const width = expression => run(`(() => {
     const range = new Range();
@@ -208,7 +219,10 @@ try {
     assert.equal(latin, englishWidth);
   };
   const choices = await popup.run('[...document.getElementsByName("fontSelect")].map(r => r.value)');
-  assert.ok(choices.length);
+  assert.ok(choices.includes('jameel-noori-kasheeda'));
+  assert.ok(!choices.includes('noto-nastaliq-variable'));
+  assert.ok(!choices.includes('jameel-noori-nastaleeq'));
+  assert.ok(!choices.includes('sameer-nastaleeq'));
   const selected = await popup.run('document.querySelector("input[name=fontSelect]:checked").value');
   for (const choice of [selected, ...choices.filter(value => value !== selected)]) {
     await run('window.lastFace = [...document.fonts][0]; true');
@@ -218,6 +232,11 @@ try {
     await checkSpacing();
     const rendered = await fonts('#mixed');
     assert.ok(rendered.some(f => f.isCustomFont), choice);
+    const legacyFonts = await fonts('#legacy');
+    assert.ok(legacyFonts.length && legacyFonts.every(f => f.isCustomFont), choice);
+    if (choice === 'jameel-noori-kasheeda') {
+      assert.ok(rendered.some(f => f.isCustomFont && f.postScriptName === 'JameelNooriNastaleeqKasheeda'));
+    }
     assert.ok(rendered.some(f => f.postScriptName === english.postScriptName && f.glyphCount >= english.glyphCount), choice);
   }
   assert.ok(await run('edit.childNodes.length === 1 && edit.textContent === "Hi اردو زبان"'));
@@ -349,6 +368,11 @@ try {
   await run('dynamic.textContent = "Hello شک ہے"');
   await run('dynamic.firstChild.remove()');
   assert.equal(await run('dynamic.textContent'), '');
+  await run('dynamic.textContent = "ﺯﻧﺪﮔﯽ"');
+  assert.equal(await run('dynamic.textContent'), 'زندگی');
+  await run('dynamic.firstChild.data = "ﻣﻌﺎﺷﺮﮦ"');
+  assert.equal(await run('dynamic.textContent'), 'معاشرہ');
+  await run('dynamic.firstChild.data = "اردو"');
   await run('field.value = "شک ہے"; field.dispatchEvent(new Event("input"))');
   assert.ok(await run('getComputedStyle(field).fontFamily.startsWith("TahajjiUrdu,")'));
   await run('field.value = "Hello شک ہے"; field.dispatchEvent(new Event("input"))');
@@ -367,6 +391,9 @@ try {
     pure.style.fontFamily = "sans-serif";`);
   await popup.run('document.getElementById("switchActive").click()');
   await waitFor('!document.querySelector("[data-tahajji]")');
+  assert.equal(await run('legacy.textContent'), 'ﻣﻌﺎﺷﺮﮦ');
+  assert.equal(await run('legacyMixed.textContent'), 'A² ﬁ\u00a0ﻣﻌﺎﺷﺮﮦ ﮐﯽ ﺯﻧﺪﮔﯽ ﻻ');
+  assert.equal(await run('dynamic.textContent'), 'اردو');
   assert.ok(await run('!document.querySelector("[data-tahajji-rtl]")'));
   assert.equal(await float('resultTitle'), 'none');
   assert.equal(await run('getComputedStyle(resultBreak).clear'), 'none');
@@ -399,6 +426,7 @@ try {
   await popup.run('document.getElementById("switchActive").click()');
   await waitFor('mixed.hasAttribute("data-tahajji")');
   await ready();
+  assert.equal(await run('legacy.textContent'), 'معاشرہ');
   assert.equal(await direction('onlyInline'), 'rtl');
   await checkTitle();
   assert.ok((await fonts('#mixed')).some(f => f.isCustomFont));
@@ -407,7 +435,7 @@ try {
   // an actual rejection and check which typeface renders after recovery.
   await command('Page.bringToFront');
   await command('Network.enable');
-  // The first pass already loaded all ten files. Force fresh URL requests.
+  // The first pass already loaded every font. Force fresh URL requests.
   await command('Network.setCacheDisabled', {cacheDisabled: true});
   await run(`window.blocked = 0;
     navigator.serviceWorker.onmessage = event => { if (event.data === 'blocked') blocked++; };
@@ -421,7 +449,7 @@ try {
   }
   await checkSpacing(30);
   await run('window.blocked = 0');
-  await popup.run('document.querySelector("input[value=jameel-noori-nastaleeq]").click()');
+  await popup.run('document.querySelector("input[value=jameel-noori-kasheeda]").click()');
   await waitFor('blocked > 0');
   await popup.run('document.getElementById("switchActive").click()');
   await waitFor(clean);
@@ -462,7 +490,7 @@ try {
   await waitFor('getComputedStyle(mixed).lineHeight === "37.5px"');
   await popup.run('document.querySelector("input[value=rouqa]").click()');
   await options.waitFor('chrome.storage.local.get("font").then(s => s.font === "rouqa")');
-  assert.equal(await state('sync', 'font'), 'jameel-noori-nastaleeq');
+  assert.equal(await state('sync', 'font'), 'jameel-noori-kasheeda');
   assert.equal(await state('sync', 'fontScale'), 150);
   assert.equal(await state('sync', 'lineScale'), 130);
   await options.run('window.beforeRefresh = true');
@@ -574,6 +602,17 @@ try {
   await quick.run('switchActive.click()');
   await quick.waitFor('!switchSite.disabled && switchSite.checked');
   await waitFor('mixed.hasAttribute("data-tahajji")');
+  // Legacy choices from either storage area should still select a bundled font.
+  for (const font of ['noto-nastaliq-variable', 'jameel-noori-nastaleeq']) {
+    await quick.run('chrome.storage.sync.set({font: "rouqa"})');
+    await quick.waitFor('document.querySelector("input[value=rouqa]").checked');
+    await quick.run(`chrome.storage.sync.set({font: "${font}"})`);
+    await quick.waitFor('document.querySelector("input[value=jameel-noori-kasheeda]").checked');
+  }
+  await quick.run('chrome.storage.local.set({syncFonts: false, font: "rouqa"})');
+  await quick.waitFor('document.querySelector("input[value=rouqa]").checked');
+  await quick.run('chrome.storage.local.set({font: "sameer-nastaleeq"})');
+  await quick.waitFor('document.querySelector("input[value=jameel-noori-kasheeda]").checked');
   console.log('Passed options, font sync, website rules, popup controls, open tabs and frames.');
 } finally {
   server.close();

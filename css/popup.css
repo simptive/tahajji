@@ -39,9 +39,8 @@ section[lang="ur"] { padding: 6px 8px; }
   font-size: 17px;
   border-radius: 7px;
 }
-/* These faces sit above the center of their line box. Keep the radio centered. */
+/* Keep the radio centered while accommodating the tall Nastaliq glyphs. */
 .urtext-font-mehr_nastaliq_web span { transform: translateY(5px); }
-.urtext-font-jameel-noori-nastaleeq span,
 .urtext-font-jameel-noori-kasheeda span { transform: translateY(3px); }
 .radio label:hover { background: var(--surface); }
 .radio label:has(:checked) { background: var(--tint); color: var(--accent); }
