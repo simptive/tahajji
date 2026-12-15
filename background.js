@@ -4,33 +4,19 @@
 
 'use strict';
 
-//if(!chrome.runtime.lastError && results && results.length && results[0] !== true){
+chrome.runtime.onInstalled.addListener(({reason}) => {
+  if (reason === 'install') {
+    chrome.storage.sync.set({active: true, font: 'mehr_nastaliq_web', fontScale: 100, lineScale: 100});
+  }
 
-function injectFiles(tabId){
-   // script to be inserted at document-end, css at default
-   // allFrames will handle iframe too
-  chrome.scripting.executeScript({
-    target: {tabId: tabId, allFrames: true},
-    files: ['inject.js']}, (results) => {
-      if(chrome.runtime.lastError || !results || !results.length) return;
-      if(results[0] == true) // script is loaded already, just check & change font in case
-        chrome.scripting.sendMessage(tabId, {message: "urtextApply"}, (response) => {});
-      else{
-        chrome.scripting.insertCSS({target: {tabId: tabId, allFrames: true}, files: ['css/inject.css']});
-        chrome.scripting.insertCSS({target: {tabId: tabId, allFrames: true}, files: ['css/fonts.css']});
-      }  
+  // Manifest content scripts cover future navigations, including late-loading frames.
+  // Also enable the extension in tabs already open when it was installed or updated.
+  chrome.tabs.query({}, tabs => {
+    for (const tab of tabs) {
+      if (tab.discarded) continue;
+      chrome.scripting.executeScript({
+        target: {tabId: tab.id, allFrames: true}, files: ['inject.js']
+      }, () => void chrome.runtime.lastError); // Chrome blocks injection on internal pages.
     }
-  );
-}
-
-chrome.runtime.onInstalled.addListener(function() {
-  chrome.storage.sync.set({active: true, font: 'mehr_nastaliq_web', fontScale: 100, lineScale: 100 });
-});
-
-chrome.tabs.onUpdated.addListener(function(tabId, changeInfo, tab) {
-  if(changeInfo.status === 'complete') injectFiles(tabId);
-});
-
-chrome.tabs.onActivated.addListener(function(activeInfo) {
-  injectFiles(activeInfo.tabId);
+  });
 });
