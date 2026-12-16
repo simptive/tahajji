@@ -81,6 +81,8 @@
       [data-tahajji] { ${height} }
       [data-tahajji="urdu"] { letter-spacing: 0 !important; }
       [data-tahajji-phrase] { all: unset !important; display: contents !important; }
+      /* Restore each font's default shaping on Urdu runs after the phrase reset. */
+      [data-tahajji="urdu"], [data-tahajji-phrase] { font-variant-ligatures: normal !important; }
       [data-tahajji-rtl] {
         direction: rtl !important;
         text-align: right !important;

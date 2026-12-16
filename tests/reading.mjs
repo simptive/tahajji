@@ -54,6 +54,11 @@ const server = createServer((request, response) => {
     <div><h3 id="blockTitle">اردو</h3><br></div>
     <div><h3 class="title" id="englishTitle">English اردو</h3><br></div>
     <p id="mixed">Hello شک</p><p id="english">Hello</p>
+    <div style="font: 11pt/1.38 Arial; font-variant-ligatures: none" dir="rtl">
+      <p><span id="noLigatures">ایکسٹینشن کے ذریعے</span></p>
+      <p><span id="noLigaturesMixed">Office ایکسٹینشن کے ذریعے</span></p>
+      <p><span id="normalLigatures" style="font-variant-ligatures: normal">ایکسٹینشن کے ذریعے</span></p>
+    </div>
     <p id="legacy">ﻣﻌﺎﺷﺮﮦ</p>
     <p id="legacyMixed">A² ﬁ&nbsp;ﻣﻌﺎﺷﺮﮦ ﮐﯽ <a href="#legacy">ﺯﻧﺪﮔﯽ</a> ﻻ</p>
     <div id="legacyFields">
@@ -189,6 +194,15 @@ try {
     return range.getBoundingClientRect().width;
   })()`);
   const englishWidth = await width('englishWords');
+  const checkLigatures = async () => {
+    const phrase = 'noLigaturesMixed.querySelector("[data-tahajji-phrase]")';
+    assert.equal(await run('getComputedStyle(noLigatures).fontVariantLigatures'), 'normal');
+    assert.equal(await run(`getComputedStyle(${phrase}).fontVariantLigatures`), 'normal');
+    assert.equal(await run('getComputedStyle(noLigaturesMixed).fontVariantLigatures'), 'none');
+    const reference = await width('normalLigatures');
+    assert.equal(await width('noLigatures'), reference);
+    assert.equal(await width(phrase), reference);
+  };
   const checkSpacing = async (size = 20) => {
     const actual = await width('words');
     // Compare to the original font without any Unicode range restriction.
@@ -230,6 +244,7 @@ try {
     if (choice !== selected) await waitFor('![...document.fonts].includes(lastFace)');
     await ready();
     await checkSpacing();
+    await checkLigatures();
     const rendered = await fonts('#mixed');
     assert.ok(rendered.some(f => f.isCustomFont), choice);
     const legacyFonts = await fonts('#legacy');
@@ -391,6 +406,7 @@ try {
     pure.style.fontFamily = "sans-serif";`);
   await popup.run('document.getElementById("switchActive").click()');
   await waitFor('!document.querySelector("[data-tahajji]")');
+  assert.equal(await run('getComputedStyle(noLigatures).fontVariantLigatures'), 'none');
   assert.equal(await run('legacy.textContent'), 'ﻣﻌﺎﺷﺮﮦ');
   assert.equal(await run('legacyMixed.textContent'), 'A² ﬁ\u00a0ﻣﻌﺎﺷﺮﮦ ﮐﯽ ﺯﻧﺪﮔﯽ ﻻ');
   assert.equal(await run('dynamic.textContent'), 'اردو');
@@ -427,6 +443,7 @@ try {
   await waitFor('mixed.hasAttribute("data-tahajji")');
   await ready();
   assert.equal(await run('legacy.textContent'), 'معاشرہ');
+  await checkLigatures();
   assert.equal(await direction('onlyInline'), 'rtl');
   await checkTitle();
   assert.ok((await fonts('#mixed')).some(f => f.isCustomFont));
