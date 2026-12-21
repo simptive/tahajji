@@ -59,6 +59,21 @@ const server = createServer((request, response) => {
       <p><span id="noLigaturesMixed">Office ایکسٹینشن کے ذریعے</span></p>
       <p><span id="normalLigatures" style="font-variant-ligatures: normal">ایکسٹینشن کے ذریعے</span></p>
     </div>
+    <div dir="rtl" style="font: 20px/36px Arial">
+      <p id="phraseRef">ہے۔ اسے</p><p id="wordRef">کہتے</p>
+      <div style="letter-spacing: .14px">
+        <span id="chat">Office ہے۔ اسے HSP کہتے</span>
+        <span id="trackedEnglish">Office</span>
+        <span id="chatEdit" contenteditable>Office کہتے</span>
+        <p id="chatLive">English</p>
+      </div>
+      <p style="font-feature-settings: 'liga' 0"><span id="noLiga">Office ہے۔ اسے HSP کہتے</span></p>
+      <p style="text-rendering: optimizeSpeed"><span id="speed">Office ہے۔ اسے HSP کہتے</span></p>
+      <p style="font-variant-ligatures: none"><span id="noCommon">Office ہے۔ اسے HSP کہتے</span></p>
+      <p style="letter-spacing: -.2px; text-rendering: optimizeSpeed; font-feature-settings: 'liga' 0">
+        <span id="pureChat">ہے۔ اسے</span>
+      </p>
+    </div>
     <p id="legacy">ﻣﻌﺎﺷﺮﮦ</p>
     <p id="legacyMixed">A² ﬁ&nbsp;ﻣﻌﺎﺷﺮﮦ ﮐﯽ <a href="#legacy">ﺯﻧﺪﮔﯽ</a> ﻻ</p>
     <div id="legacyFields">
@@ -202,6 +217,29 @@ try {
     const reference = await width('normalLigatures');
     assert.equal(await width('noLigatures'), reference);
     assert.equal(await width(phrase), reference);
+    // Nonzero tracking can suppress shaping even with normal ligatures.
+    // Compare actual glyph widths, allowing for Chrome's subpixel rounding.
+    const refs = [await width('phraseRef'), await width('wordRef')];
+    assert.ok(Math.abs(await width('pureChat') - refs[0]) < .1);
+    for (const id of ['chat', 'noLiga', 'speed', 'noCommon']) {
+      const spans = `${id}.querySelectorAll("[data-tahajji-phrase]")`;
+      assert.equal(await run(`${spans}.length`), 2, id);
+      for (const [index, expected] of refs.entries()) {
+        const actual = await width(`${spans}[${index}]`);
+        assert.ok(Math.abs(actual - expected) < .1, `${id} width ${actual}, expected ${expected}`);
+      }
+    }
+    assert.equal(await run('getComputedStyle(chat).letterSpacing'), '0.14px');
+    assert.equal(await run('getComputedStyle(noLiga).fontFeatureSettings'), '"liga" 0');
+    assert.equal(await run('getComputedStyle(speed).textRendering.toLowerCase()'), 'optimizespeed');
+    assert.equal(await run('chatEdit.childNodes.length'), 1);
+    const latin = await run(`(() => {
+      const range = new Range();
+      range.setStart(chat.firstChild, 0);
+      range.setEnd(chat.firstChild, 6);
+      return range.getBoundingClientRect().width;
+    })()`);
+    assert.ok(Math.abs(latin - await width('trackedEnglish')) < .1);
   };
   const checkSpacing = async (size = 20) => {
     const actual = await width('words');
@@ -257,6 +295,14 @@ try {
   assert.ok(await run('edit.childNodes.length === 1 && edit.textContent === "Hi اردو زبان"'));
   assert.ok(await run('both.textContent === "Hello world یہ ایک مثال ہے"'));
   assert.ok(await run('mixed.childNodes.length === 1 && mixed.firstChild === original'));
+  await run('chatLive.textContent = "Test کہتے HSP"');
+  assert.equal(await run('chatLive.querySelector("[data-tahajji-phrase]").textContent'), 'کہتے');
+  await run('chatLive.firstChild.data = "Updated"');
+  assert.equal(await run('chatLive.textContent'), 'Updated');
+  await run('chatLive.textContent = "کہتے"');
+  assert.equal(await run('chatLive.getAttribute("data-tahajji")'), 'urdu');
+  await run('chatLive.firstChild.data = "Test کہتے"');
+  assert.equal(await run('chatLive.querySelector("[data-tahajji-phrase]")?.textContent'), 'کہتے');
   assert.equal(await run('getComputedStyle(mixed).direction'), 'ltr');
   assert.equal(await run('getComputedStyle(pure).direction'), 'rtl');
   const direction = id => run(`getComputedStyle(document.getElementById("${id}")).direction`);
@@ -407,6 +453,11 @@ try {
   await popup.run('document.getElementById("switchActive").click()');
   await waitFor('!document.querySelector("[data-tahajji]")');
   assert.equal(await run('getComputedStyle(noLigatures).fontVariantLigatures'), 'none');
+  assert.equal(await run('getComputedStyle(pureChat).letterSpacing'), '-0.2px');
+  assert.equal(await run('getComputedStyle(pureChat).textRendering.toLowerCase()'), 'optimizespeed');
+  assert.equal(await run('getComputedStyle(pureChat).fontFeatureSettings'), '"liga" 0');
+  assert.ok(await run('chat.childNodes.length === 1 && chat.textContent === "Office ہے۔ اسے HSP کہتے"'));
+  assert.ok(await run('[chat, noLiga, speed, noCommon, pureChat].every(el => !el.hasAttribute("style"))'));
   assert.equal(await run('legacy.textContent'), 'ﻣﻌﺎﺷﺮﮦ');
   assert.equal(await run('legacyMixed.textContent'), 'A² ﬁ\u00a0ﻣﻌﺎﺷﺮﮦ ﮐﯽ ﺯﻧﺪﮔﯽ ﻻ');
   assert.equal(await run('dynamic.textContent'), 'اردو');

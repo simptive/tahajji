@@ -8,7 +8,9 @@
   const letter = /\p{L}/u;
   const otherLetter = /(?!\p{Script_Extensions=Arabic})\p{L}/u;
   const word = String.raw`[\p{Script_Extensions=Arabic}\u200C\u200D]`;
-  const phrase = new RegExp(String.raw`(?<!${word})${word}+(?:[ \t\r\n\u00A0]+${word}+)+`, 'gu');
+  const words = String.raw`(?<!${word})${word}+(?:[ \t\r\n\u00A0]+${word}+)`;
+  const phrase = new RegExp(words + '+', 'gu');
+  const phraseOrWord = new RegExp(words + '*', 'gu');
   const marker = 'data-tahajji';
   const rtlMarker = 'data-tahajji-rtl';
   const phraseMarker = 'data-tahajji-phrase';
@@ -79,10 +81,14 @@
       `line-height: calc(var(--tahajji-height) * ${settings.lineScale / 100}) !important;`;
     sheet.replaceSync(`
       [data-tahajji] { ${height} }
-      [data-tahajji="urdu"] { letter-spacing: 0 !important; }
       [data-tahajji-phrase] { all: unset !important; display: contents !important; }
-      /* Restore each font's default shaping on Urdu runs after the phrase reset. */
-      [data-tahajji="urdu"], [data-tahajji-phrase] { font-variant-ligatures: normal !important; }
+      /* The phrase reset inherits tracking and feature overrides from the page. */
+      [data-tahajji="urdu"], [data-tahajji-phrase] {
+        letter-spacing: normal !important;
+        font-variant-ligatures: normal !important;
+        font-feature-settings: normal !important;
+        text-rendering: auto !important;
+      }
       [data-tahajji-rtl] {
         direction: rtl !important;
         text-align: right !important;
@@ -110,7 +116,10 @@
     element.removeAttribute(originalMarker);
     element.removeAttribute(marker);
     style.removeProperty('--tahajji-height');
-    if (!style.length && original === null) element.removeAttribute('style');
+    // Read the attribute so Chrome synchronizes pending CSSOM edits before removal.
+    if (!style.length && original === null && element.hasAttribute('style')) {
+      element.removeAttribute('style');
+    }
   }
 
   function isField(element) {
@@ -244,6 +253,15 @@
     return false;
   }
 
+  // Most single words need only the Unicode-range font. Isolate them when
+  // inherited typography would suppress shaping, leaving adjacent Latin text alone.
+  function disruptsShaping(style) {
+    return (style.letterSpacing !== 'normal' && style.letterSpacing !== '0px') ||
+      style.textRendering.toLowerCase() === 'optimizespeed' ||
+      /\b(?:none|no-common-ligatures|no-contextual)\b/.test(style.fontVariantLigatures) ||
+      /"(?:liga|rlig|clig|calt)"\s+0\b/.test(style.fontFeatureSettings);
+  }
+
   function formatText(element, {normalize, wrap}) {
     for (let node = element.firstChild; node; node = node.nextSibling) {
       if (node.nodeType !== Node.TEXT_NODE) continue;
@@ -252,18 +270,19 @@
       const original = node.data;
       const text = normalize ? original.replace(presentationForms, run => run.normalize('NFKC')) : original;
       if (text !== original) normalizedText.set(node, {original, text});
-      const last = wrap && wrapPhrases(element, node, text);
+      const last = wrap && wrapPhrases(element, node, text, wrap);
       if (last) node = last;
       else if (text !== original) node.data = text;
     }
   }
 
-  // Isolate multi-word Urdu runs, keeping boundary spaces on the page.
+  // Isolate Urdu runs, keeping boundary spaces on the page.
   // Return the last inserted node so the scan can skip the new fragments.
-  function wrapPhrases(element, node, text) {
+  function wrapPhrases(element, node, text, pattern) {
     const parts = [];
     let end = 0;
-    for (const match of text.matchAll(phrase)) {
+    for (const match of text.matchAll(pattern)) {
+      if (!letter.test(match[0])) continue;
       const before = text.slice(end, match.index);
       if (!parts.length) node.data = before;
       else parts.push(document.createTextNode(before));
@@ -320,7 +339,8 @@
     }
 
     const previous = element.getAttribute(marker);
-    if (!hasPhrase && !arabic.test(text)) {
+    const hasArabic = arabic.test(text);
+    if (!hasPhrase && !hasArabic) {
       if (previous !== null) changes.set(element, null);
       return;
     }
@@ -329,15 +349,24 @@
     const mode = element.childElementCount || otherLetter.test(text) ? 'mixed' : 'urdu';
     if (!element.style) return;
     const styled = previous !== null && element.style.fontFamily.startsWith(prefixes[previous]);
-    const wrap = mode === 'mixed' && text.search(phrase) !== -1;
     const normalize = text.search(presentationForms) !== -1;
-    const format = (wrap || normalize) && element instanceof HTMLElement &&
+    const canFormat = hasArabic && (mode === 'mixed' || normalize) && element instanceof HTMLElement &&
       !isField(element) && !element.isContentEditable &&
       !element.closest('select, option, [role="textbox"]');
-    if (styled && previous === mode && !format) return;
-    const change = {mode, format, wrap, normalize};
+    const change = {mode, normalize: canFormat && normalize};
+    let style;
+    if (canFormat && mode === 'mixed') {
+      // Our Urdu-only rule masks the site's typography until we switch modes.
+      if (previous === 'urdu') change.recheckShaping = true;
+      else {
+        style = getComputedStyle(element);
+        if (disruptsShaping(style)) change.wrap = phraseOrWord;
+        else if (text.search(phrase) !== -1) change.wrap = phrase;
+      }
+    }
+    if (styled && previous === mode && !change.wrap && !change.normalize) return;
     if (!styled) {
-      const style = getComputedStyle(element);
+      style ??= getComputedStyle(element);
       // A newly inserted child may already inherit our face.
       const family = style.fontFamily;
       change.family = family.replace(familyPrefix, '');
@@ -372,6 +401,7 @@
       if (direction === null) block.removeAttribute(rtlMarker);
       else block.setAttribute(rtlMarker, direction);
     }
+    const switched = [];
     for (const [element, change] of changes) {
       if (!change) {
         clear(element);
@@ -392,8 +422,14 @@
         element.style.setProperty('font-family', prefixes[change.mode] + family, 'important');
       }
       element.setAttribute(marker, change.mode);
-      if (change.format) formatText(element, change);
+      if (change.recheckShaping) switched.push(element);
+      else if (change.wrap || change.normalize) formatText(element, change);
     }
+    // Batch the extra reads only for live edits from Urdu-only to mixed text.
+    for (const element of switched) {
+      changes.get(element).wrap = disruptsShaping(getComputedStyle(element)) ? phraseOrWord : phrase;
+    }
+    for (const element of switched) formatText(element, changes.get(element));
   }
 
   function scan(root, changes) {

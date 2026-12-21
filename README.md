@@ -51,7 +51,7 @@ Some older pages store Urdu letters in their pre-shaped forms. Tahajji converts 
 
 If a site's service worker blocks a font request, Tahajji retries once by reading the bundled font file directly. Changing the font or size, or switching Tahajji off, cancels any pending retry.
 
-Urdu words use the selected font's natural spacing. When a multi-word Urdu phrase shares an HTML element with other content, Tahajji wraps just the phrase in a temporary span. Spaces between English words and at language boundaries keep their original widths. Switching Tahajji off removes these spans.
+Urdu words use the selected font's natural spacing and ligatures. On mixed-language lines, Tahajji wraps Urdu phrases in temporary spans. It also wraps individual Urdu words when the site's letter spacing or font settings could disrupt how letters join. English text and spaces between languages keep the site's typography. Switching Tahajji off removes the spans.
 
 ### Right-to-left reading
 
